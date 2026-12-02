@@ -41,9 +41,13 @@ interface TransactionHandler {
 }
 
 interface BestEffortVibrateTransaction {
-	/** Reserved transaction IDs whose acknowledgements have not arrived: the pattern, plus its interrupt if any */
+	/** Written transaction IDs whose acknowledgements have not arrived: the pattern, plus its interrupt if any */
 	outstandingIds: Set<number>
+	/** True until vibrate() has finished, so an early acknowledgement cannot end the transaction during the interrupt delay */
+	inFlight: boolean
 }
+
+const HIGH_PRIORITY = 1
 
 type TransactionOutcome = { success: true; value: Uint8Array } | { success: false; error: unknown }
 
@@ -437,7 +441,10 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 				}
 			} else if (this.#bestEffortVibrateTransaction?.outstandingIds.has(transactionID)) {
 				this.#bestEffortVibrateTransaction.outstandingIds.delete(transactionID)
-				if (this.#bestEffortVibrateTransaction.outstandingIds.size === 0) {
+				if (
+					this.#bestEffortVibrateTransaction.outstandingIds.size === 0 &&
+					!this.#bestEffortVibrateTransaction.inFlight
+				) {
 					this.#bestEffortVibrateTransaction = undefined
 				}
 			} else {
@@ -624,58 +631,51 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 			}
 			if (!this.#connection.isReady()) throw new Error('Not connected!')
 
-			const transactionId = this.#allocateTransactionId()
-			const transaction: BestEffortVibrateTransaction = { outstandingIds: new Set([transactionId]) }
+			const transaction: BestEffortVibrateTransaction = { outstandingIds: new Set(), inFlight: true }
 			this.#bestEffortVibrateTransaction = transaction
 
-			let interruptTransactionId: number | undefined
-			if (interrupt) {
-				try {
-					// Reserved now, so the allocator cannot hand it to a normal command during the delay
-					interruptTransactionId = this.#allocateTransactionId()
-				} catch (e) {
-					this.#bestEffortVibrateTransaction = undefined
-					throw e
-				}
-				transaction.outstandingIds.add(interruptTransactionId)
-			}
+			try {
+				await this.#runInQueueIfEnabled(async () => this.#sendBestEffortVibration(transaction, pattern), false)
+				if (!interrupt) return
 
-			return this.#runInQueueIfEnabled(async () => {
-				if (this.#isClosing || this.#bestEffortVibrateTransaction !== transaction) return
-
-				try {
-					await this.#sendCommandWithTransactionId(
-						CommandIds.SetVibration,
-						new Uint8Array([pattern]),
-						transactionId
-					)
-				} catch (e) {
-					// The interrupt was never written, so only the pattern's delivery is uncertain
-					if (interruptTransactionId !== undefined) transaction.outstandingIds.delete(interruptTransactionId)
-					throw e
-				}
-
-				if (!interrupt || interruptTransactionId === undefined) return
-
-				// Stay in this queue slot, so queued draws cannot stretch the pulse
+				// Wait outside the queue so draws keep flowing, then jump ahead of anything queued meanwhile
 				await new Promise<void>((resolve) => setTimeout(resolve, interrupt.afterMs))
-				if (this.#isClosing || this.#bestEffortVibrateTransaction !== transaction) return
-
-				await this.#sendCommandWithTransactionId(
-					CommandIds.SetVibration,
-					new Uint8Array([interrupt.pattern]),
-					interruptTransactionId
+				await this.#runInQueueIfEnabled(
+					async () => this.#sendBestEffortVibration(transaction, interrupt.pattern),
+					false,
+					HIGH_PRIORITY
 				)
-			}, false)
+			} finally {
+				transaction.inFlight = false
+				if (this.#bestEffortVibrateTransaction === transaction && transaction.outstandingIds.size === 0) {
+					this.#bestEffortVibrateTransaction = undefined
+				}
+			}
+			return
 		}
 
 		return this.#sendAndWaitIfRequired(CommandIds.SetVibration, new Uint8Array([pattern]))
 	}
 
-	async #runInQueueIfEnabled<T>(fn: () => Promise<T>, forceSkipQueue: boolean) {
+	async #sendBestEffortVibration(transaction: BestEffortVibrateTransaction, pattern: number): Promise<void> {
+		if (this.#isClosing || this.#bestEffortVibrateTransaction !== transaction) return
+
+		const transactionId = this.#allocateTransactionId()
+		transaction.outstandingIds.add(transactionId)
+		try {
+			await this.#sendCommandWithTransactionId(CommandIds.SetVibration, new Uint8Array([pattern]), transactionId)
+		} catch (e) {
+			// Like a normal command, a failed write gives up its ID rather than wait for an acknowledgement
+			transaction.outstandingIds.delete(transactionId)
+			throw e
+		}
+	}
+
+	async #runInQueueIfEnabled<T>(fn: () => Promise<T>, forceSkipQueue: boolean, priority?: number) {
 		if (this.#sendQueue && !forceSkipQueue) {
 			return this.#sendQueue.add(fn, {
 				throwOnTimeout: true,
+				priority,
 			})
 		} else {
 			return fn()

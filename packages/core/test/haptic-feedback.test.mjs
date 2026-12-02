@@ -164,30 +164,19 @@ test('a late haptic acknowledgement cannot resolve normal commands after ID wrap
 	assert.equal(connection.sent.length, 602)
 })
 
-test('an uncertain haptic write failure keeps the reserved ID until close', async () => {
+test('a failed haptic write releases its ID so later haptics still play', async () => {
 	const { connection, device } = createDevice()
 	connection.sendError = new Error('write failed')
 
 	await assert.rejects(device.vibrate(LoupedeckVibratePattern.SHORT, { bestEffort: true }), /write failed/)
-	const vibrationId = connection.sent[0][2]
 
 	await device.vibrate(LoupedeckVibratePattern.SHORT, { bestEffort: true })
-	assert.equal(connection.sent.length, 1)
-	assert.equal(device.suppressedBestEffortVibrations, 1)
-
-	const brightness = device.setBrightness(0.5)
-	const packet = await packetAt(connection, 1)
-	assert.notEqual(packet[2], vibrationId)
-	await acknowledge(connection, packet)
-	await brightness
-
-	connection.ack(vibrationId)
-	await device.vibrate(LoupedeckVibratePattern.SHORT, { bestEffort: true })
-	assert.equal(connection.sent.length, 3)
+	assert.equal(connection.sent.length, 2)
+	assert.equal(device.suppressedBestEffortVibrations, 0)
 
 	await device.close()
 	await device.vibrate(LoupedeckVibratePattern.SHORT, { bestEffort: true })
-	assert.equal(connection.sent.length, 3)
+	assert.equal(connection.sent.length, 2)
 })
 
 const PULSE = {
@@ -195,7 +184,7 @@ const PULSE = {
 	interrupt: { afterMs: 5, pattern: LoupedeckVibratePattern.SHARP_CLICK_LOW },
 }
 
-test('an interrupted pulse submits both patterns before a command queued behind it', async () => {
+test('the interrupt delay does not hold the queue, and the interrupt jumps ahead of later commands', async () => {
 	const connection = new FakeSerialConnection()
 	const sentAt = []
 	connection.onSend = () => {
@@ -207,19 +196,47 @@ test('an interrupted pulse submits both patterns before a command queued behind 
 		bestEffort: true,
 		interrupt: { afterMs: 20, pattern: LoupedeckVibratePattern.SHARP_CLICK_LOW },
 	})
-	const brightness = device.setBrightness(0.5)
+	await packetAt(connection, 0)
+
+	// Sent during the delay, and left unacknowledged so it is still running when the interrupt is queued
+	const first = device.setBrightness(0.1)
+	const firstPacket = await packetAt(connection, 1)
+	const second = device.setBrightness(0.2)
+	await new Promise((resolve) => setTimeout(resolve, 40))
+	assert.equal(connection.sent.length, 2)
+
+	await acknowledge(connection, firstPacket)
+	await first
+	const interruptPacket = await packetAt(connection, 2)
+	assert.equal(interruptPacket[1], 0x1b, 'the interrupt should run before the command queued during the delay')
 	await pulse
-
-	const brightnessPacket = await packetAt(connection, 2)
-	expectPacketCommands(connection.sent, [0x1b, 0x1b, 0x09])
+	const secondPacket = await packetAt(connection, 3)
+	expectPacketCommands(connection.sent, [0x1b, 0x09, 0x1b, 0x09])
 	assert.equal(connection.sent[0][3], LoupedeckVibratePattern.SHARP_CLICK_MEDIUM)
-	assert.equal(connection.sent[1][3], LoupedeckVibratePattern.SHARP_CLICK_LOW)
-	assert.equal(new Set(connection.sent.map((packet) => packet[2])).size, 3)
-	// A wide margin: timers may fire slightly early, and the queue slot rather than the clock bounds the spacing
-	assert.ok(sentAt[1] - sentAt[0] >= 10, `interrupt followed after ${sentAt[1] - sentAt[0]}ms`)
+	assert.equal(connection.sent[2][3], LoupedeckVibratePattern.SHARP_CLICK_LOW)
+	assert.equal(new Set(connection.sent.map((packet) => packet[2])).size, 4)
+	// A wide margin: timers may fire slightly early
+	assert.ok(sentAt[2] - sentAt[0] >= 10, `interrupt followed after ${sentAt[2] - sentAt[0]}ms`)
 
-	await acknowledge(connection, brightnessPacket)
-	await brightness
+	await acknowledge(connection, secondPacket)
+	await second
+})
+
+test('an early acknowledgement during the interrupt delay does not admit another pulse', async () => {
+	const { connection, device } = createDevice()
+	const pulse = device.vibrate(LoupedeckVibratePattern.SHARP_CLICK_MEDIUM, {
+		bestEffort: true,
+		interrupt: { afterMs: 20, pattern: LoupedeckVibratePattern.SHARP_CLICK_LOW },
+	})
+	const packet = await packetAt(connection, 0)
+	connection.ack(packet[2])
+
+	await device.vibrate(LoupedeckVibratePattern.SHARP_CLICK_MEDIUM, PULSE)
+	assert.equal(device.suppressedBestEffortVibrations, 1)
+
+	await pulse
+	expectPacketCommands(connection.sent, [0x1b, 0x1b])
+	assert.equal(connection.sent[1][3], LoupedeckVibratePattern.SHARP_CLICK_LOW)
 })
 
 test('an interrupted pulse stays reserved until both acknowledgements arrive', async () => {
@@ -265,22 +282,18 @@ test('disconnect during the interrupt delay does not submit the interrupt', asyn
 	expectPacketCommands(connection.sent, [0x1b])
 })
 
-test('a failed pattern write releases the unsent interrupt ID but keeps the uncertain one', async () => {
+test('a failed pattern write skips the interrupt and releases haptics', async () => {
 	const { connection, device } = createDevice()
-	connection.sendError = new Error('uncertain write')
-	await assert.rejects(device.vibrate(LoupedeckVibratePattern.SHARP_CLICK_MEDIUM, PULSE), /uncertain write/)
+	connection.sendError = new Error('pattern write failed')
+	await assert.rejects(device.vibrate(LoupedeckVibratePattern.SHARP_CLICK_MEDIUM, PULSE), /pattern write failed/)
 	expectPacketCommands(connection.sent, [0x1b])
 
 	await device.vibrate(LoupedeckVibratePattern.SHARP_CLICK_MEDIUM, PULSE)
-	assert.equal(device.suppressedBestEffortVibrations, 1)
-
-	// The write was delivered after all: its late acknowledgement alone must release haptics
-	connection.ack(connection.sent[0][2])
-	await device.vibrate(LoupedeckVibratePattern.SHARP_CLICK_MEDIUM, PULSE)
 	assert.equal(connection.sent.length, 3)
+	assert.equal(device.suppressedBestEffortVibrations, 0)
 })
 
-test('a failed interrupt write keeps the reservation', async () => {
+test('a failed interrupt write releases haptics once the pattern is acknowledged', async () => {
 	const connection = new FakeSerialConnection()
 	connection.onSend = () => {
 		if (connection.sent.length === 2) throw new Error('interrupt write failed')
@@ -288,10 +301,12 @@ test('a failed interrupt write keeps the reservation', async () => {
 	const { device } = createDevice(connection)
 
 	await assert.rejects(device.vibrate(LoupedeckVibratePattern.SHARP_CLICK_MEDIUM, PULSE), /interrupt write failed/)
+	await device.vibrate(LoupedeckVibratePattern.SHARP_CLICK_MEDIUM, PULSE)
+	assert.equal(device.suppressedBestEffortVibrations, 1)
+
 	connection.ack(connection.sent[0][2])
 	await device.vibrate(LoupedeckVibratePattern.SHARP_CLICK_MEDIUM, PULSE)
-	assert.equal(connection.sent.length, 2)
-	assert.equal(device.suppressedBestEffortVibrations, 1)
+	assert.equal(connection.sent.length, 4)
 })
 
 test('an interrupt is rejected without bestEffort or with an out-of-range delay', async () => {

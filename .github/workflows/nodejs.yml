@@ -44,7 +44,7 @@ jobs:
       - run: yarn build
         env:
           CI: true
-      - run: yarn unit:node
+      - run: yarn unit
         env:
           CI: true
   audit:
