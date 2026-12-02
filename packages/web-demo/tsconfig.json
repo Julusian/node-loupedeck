@@ -9,7 +9,6 @@
 			"@loupedeck/web-demo": ["./src/index.ts"]
 		},
 		"lib": ["ES2023", "dom"],
-		"types": ["w3c-web-serial"],
-		"importHelpers": false
+		"types": ["w3c-web-serial"]
 	}
 }

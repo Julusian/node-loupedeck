@@ -10,7 +10,6 @@
 			"*": ["./node_modules/*"],
 			"@loupedeck/node": ["./src/index.ts"]
 		},
-		"types": ["node"],
-		"importHelpers": false
+		"types": ["node"]
 	}
 }

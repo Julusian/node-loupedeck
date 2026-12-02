@@ -33,7 +33,6 @@
 	},
 	"dependencies": {
 		"@loupedeck/core": "2.2.2",
-		"@types/w3c-web-serial": "^1.0.9",
-		"tslib": "^2.9.1"
+		"@types/w3c-web-serial": "^1.0.9"
 	}
 }

@@ -35,7 +35,6 @@
 	},
 	"dependencies": {
 		"eventemitter3": "^5.0.4",
-		"p-queue": "^9.3.5",
-		"tslib": "^2.9.1"
+		"p-queue": "^9.3.5"
 	}
 }
