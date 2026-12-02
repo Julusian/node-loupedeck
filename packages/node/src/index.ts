@@ -1,9 +1,11 @@
-import type { LoupedeckDevice, LoupedeckDeviceInfo, LoupedeckDeviceOptions } from '@loupedeck/core'
 import { DEVICE_MODELS } from '@loupedeck/core/internal'
 import { SerialPort } from 'serialport'
-import { LoupedeckNodeSerialConnection } from './serial.js'
-export * from '@loupedeck/core'
+import type { LoupedeckDevice, LoupedeckDeviceInfo, LoupedeckDeviceOptions } from '@loupedeck/core'
 import type { PortInfo } from '@serialport/bindings-cpp'
+
+import { LoupedeckNodeSerialConnection } from './serial.js'
+
+export * from '@loupedeck/core'
 
 /**
  * If the provided device is a loupedeck, get the info about it

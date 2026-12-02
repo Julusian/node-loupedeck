@@ -1,9 +1,11 @@
-import type { LoupedeckDevice, LoupedeckControlDefinition, LoupedeckTouchEventData } from '@loupedeck/web'
-import { requestLoupedeck, getLoupedecks } from '@loupedeck/web'
-import type { Demo } from './demo/demo.js'
+import { getLoupedecks, requestLoupedeck } from '@loupedeck/web'
+import type { LoupedeckControlDefinition, LoupedeckDevice, LoupedeckTouchEventData } from '@loupedeck/web'
+
 // import { DomImageDemo } from './demo/dom'
 import { FillWhenPressedDemo } from './demo/fill-when-pressed.js'
 import { RapidFillDemo } from './demo/rapid-fill.js'
+import type { Demo } from './demo/demo.js'
+
 // import { ChaseDemo } from './demo/chase'
 
 function appendLog(str: string) {

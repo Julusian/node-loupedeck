@@ -1,5 +1,6 @@
 import { EventEmitter } from 'eventemitter3'
-import type { LoupedeckDeviceEvents, LoupedeckTouchObject } from '../events.js'
+import PQueue from 'p-queue'
+
 import {
 	DisplayCenterEncodedId,
 	DisplayLeftEncodedId,
@@ -7,16 +8,15 @@ import {
 	DisplayRightEncodedId,
 	DisplayWheelEncodedId,
 	LoupedeckDisplayId,
-	type LoupedeckBufferFormat,
-	type LoupedeckVibratePattern,
-	type RGBColor,
 } from '../constants.js'
-import type { LoupedeckSerialConnection } from '../serial.js'
+import { getModelName } from '../info.js'
 import { checkRGBColor, checkRGBValue, createCanDrawPixel, encodeBuffer, uint8ArrayToDataView } from '../util.js'
-import type { LoupedeckDevice, LoupedeckDisplayDefinition } from './interface.js'
-import { getModelName, type LoupedeckModelId } from '../info.js'
+import type { LoupedeckBufferFormat, LoupedeckVibratePattern, RGBColor } from '../constants.js'
 import type { LoupedeckButtonControlDefinition, LoupedeckControlDefinition } from '../controlDefinition.js'
-import PQueue from 'p-queue'
+import type { LoupedeckDeviceEvents, LoupedeckTouchObject } from '../events.js'
+import type { LoupedeckModelId } from '../info.js'
+import type { LoupedeckSerialConnection } from '../serial.js'
+import type { LoupedeckDevice, LoupedeckDisplayDefinition } from './interface.js'
 
 enum CommandIds {
 	SetColour = 0x02,
@@ -588,9 +588,7 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 
 	async #runInQueueIfEnabled<T>(fn: () => Promise<T>, forceSkipQueue: boolean) {
 		if (this.#sendQueue && !forceSkipQueue) {
-			return this.#sendQueue.add(fn, {
-				throwOnTimeout: true,
-			})
+			return this.#sendQueue.add(fn)
 		} else {
 			return fn()
 		}

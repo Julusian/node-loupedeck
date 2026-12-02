@@ -5,16 +5,16 @@
     "packages/*"
   ],
   "devDependencies": {
-    "@sofie-automation/code-standard-preset": "^3.2.2",
+    "@sofie-automation/code-standard-preset": "^4.0.4",
     "@tsconfig/node20": "^20.1.11",
     "@types/node": "^20.19.43",
-    "eslint": "^9.39.5",
+    "eslint": "^10.16.0",
     "husky": "^9.1.7",
-    "lint-staged": "^16.4.0",
+    "lint-staged": "^17.6.3",
     "prettier": "^3.10.1",
     "rimraf": "^6.1.4",
     "snyk-nodejs-lockfile-parser": "^2.10.9",
-    "typescript": "~5.9.3"
+    "typescript": "~6.0.3"
   },
   "scripts": {
     "prepare": "husky",
@@ -30,6 +30,7 @@
     "validate:dependencies": "yarn npm audit && run license-validate",
     "license-validate": "node ./scripts/license-check.mjs"
   },
+  "prettier": "@sofie-automation/code-standard-preset/prettier.config.mjs",
   "lint-staged": {
     "*.{css,json,md,scss}": [
       "prettier"

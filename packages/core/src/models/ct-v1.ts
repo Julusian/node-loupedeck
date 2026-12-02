@@ -1,8 +1,9 @@
-import { LoupedeckModelId } from '../info.js'
-import type { LoupedeckSerialConnection } from '../serial.js'
-import { LoupedeckDeviceBase, type LoupedeckDeviceOptions, type ModelSpec } from './base.js'
-import { LoupedeckCtV2ModelSpec } from './ct-v2.js'
 import { freezeDefinitions } from '../controlsGenerator.js'
+import { LoupedeckModelId } from '../info.js'
+import { LoupedeckDeviceBase } from './base.js'
+import { LoupedeckCtV2ModelSpec } from './ct-v2.js'
+import type { LoupedeckSerialConnection } from '../serial.js'
+import type { LoupedeckDeviceOptions, ModelSpec } from './base.js'
 
 const LoupedeckCtV1ModelSpec: ModelSpec = {
 	...LoupedeckCtV2ModelSpec,

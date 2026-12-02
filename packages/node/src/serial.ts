@@ -1,6 +1,6 @@
-import { SerialPort, PacketLengthParser } from 'serialport'
 import { LoupedeckSerialConnection } from '@loupedeck/core'
-import { WS_UPGRADE_RESPONSE, WS_UPGRADE_HEADER, createSerialPacketHeaderPacket } from '@loupedeck/core/internal'
+import { createSerialPacketHeaderPacket, WS_UPGRADE_HEADER, WS_UPGRADE_RESPONSE } from '@loupedeck/core/internal'
+import { PacketLengthParser, SerialPort } from 'serialport'
 
 export class LoupedeckNodeSerialConnection extends LoupedeckSerialConnection {
 	private connection: SerialPort | undefined

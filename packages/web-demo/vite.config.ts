@@ -1,5 +1,6 @@
-import { defineConfig } from 'vite'
 import path from 'path'
+
+import { defineConfig } from 'vite'
 
 // Alias the version string so it can be used in the app
 process.env.VITE_LIB_VERSION = process.env.npm_package_version

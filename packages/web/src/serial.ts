@@ -1,9 +1,9 @@
 import { LoupedeckSerialConnection } from '@loupedeck/core'
 import {
-	WS_UPGRADE_RESPONSE,
-	WS_UPGRADE_HEADER,
 	createSerialPacketHeaderPacket,
 	uint8ArrayToDataView,
+	WS_UPGRADE_HEADER,
+	WS_UPGRADE_RESPONSE,
 } from '@loupedeck/core/internal'
 
 export class LoupedeckWebSerialConnection extends LoupedeckSerialConnection {

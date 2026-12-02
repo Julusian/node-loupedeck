@@ -1,5 +1,6 @@
-import type { LoupedeckControlDefinition, LoupedeckDevice, LoupedeckTouchEventData, RGBColor } from '@loupedeck/web'
 import { LoupedeckBufferFormat, LoupedeckDisplayId, LoupedeckModelId } from '@loupedeck/web'
+import type { LoupedeckControlDefinition, LoupedeckDevice, LoupedeckTouchEventData, RGBColor } from '@loupedeck/web'
+
 import type { Demo } from './demo.js'
 
 const colorRed: RGBColor = { red: 255, green: 0, blue: 0 }

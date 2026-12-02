@@ -1,14 +1,14 @@
 import { VendorIdLoupedeck, VendorIdRazer } from '../constants.js'
 import { LoupedeckModelId } from '../info.js'
-import type { LoupedeckDeviceOptions } from './base.js'
-import { LoupedeckLiveDevice } from './live.js'
-import type { LoupedeckSerialConnection } from '../serial.js'
-import { RazerStreamControllerDevice } from './razer-stream-controller.js'
-import type { LoupedeckDevice } from './interface.js'
-import { LoupedeckLiveSDevice } from './live-s.js'
-import { LoupedeckCtDeviceV2 } from './ct-v2.js'
-import { RazerStreamControllerDeviceX } from './razer-stream-controller-x.js'
 import { LoupedeckCtDeviceV1 } from './ct-v1.js'
+import { LoupedeckCtDeviceV2 } from './ct-v2.js'
+import { LoupedeckLiveSDevice } from './live-s.js'
+import { LoupedeckLiveDevice } from './live.js'
+import { RazerStreamControllerDeviceX } from './razer-stream-controller-x.js'
+import { RazerStreamControllerDevice } from './razer-stream-controller.js'
+import type { LoupedeckSerialConnection } from '../serial.js'
+import type { LoupedeckDeviceOptions } from './base.js'
+import type { LoupedeckDevice } from './interface.js'
 
 export interface DeviceModelSpec {
 	id: LoupedeckModelId
