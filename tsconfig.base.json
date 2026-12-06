@@ -3,9 +3,8 @@
 	"include": ["src/**/*"],
 	"compilerOptions": {
 		"module": "node20",
-		"importHelpers": true,
+		"importHelpers": false,
 		"noEmitOnError": false,
-		"esModuleInterop": false,
 		"forceConsistentCasingInFileNames": true,
 		"strict": true,
 		"skipLibCheck": true,

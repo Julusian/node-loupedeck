@@ -4,12 +4,12 @@
 	"include": ["src/**/*"],
 	"compilerOptions": {
 		"outDir": "./dist",
-		"baseUrl": "./",
+		"rootDir": "./src",
+		"tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo",
 		"paths": {
 			"*": ["./node_modules/*"],
 			"@loupedeck/node": ["./src/index.ts"]
 		},
-		"types": ["node"],
-		"importHelpers": false
+		"types": ["node"]
 	}
 }

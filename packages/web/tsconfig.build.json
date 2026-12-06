@@ -4,13 +4,13 @@
 	"include": ["src/**/*"],
 	"compilerOptions": {
 		"outDir": "./dist",
-		"baseUrl": "./",
+		"rootDir": "./src",
+		"tsBuildInfoFile": "./dist/tsconfig.build.tsbuildinfo",
 		"paths": {
 			"*": ["./node_modules/*"],
 			"@loupedeck/web": ["./src/index.ts"]
 		},
 		"lib": ["ES2023", "dom"],
-		"types": ["w3c-web-serial"],
-		"importHelpers": false
+		"types": ["w3c-web-serial"]
 	}
 }

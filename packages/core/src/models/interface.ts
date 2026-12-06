@@ -1,8 +1,9 @@
 import type { EventEmitter } from 'eventemitter3'
-import type { LoupedeckDeviceEvents } from '../events.js'
+
 import type { LoupedeckBufferFormat, LoupedeckDisplayId, LoupedeckVibratePattern, RGBColor } from '../constants.js'
-import type { LoupedeckModelId } from '../info.js'
 import type { LoupedeckControlDefinition } from '../controlDefinition.js'
+import type { LoupedeckDeviceEvents } from '../events.js'
+import type { LoupedeckModelId } from '../info.js'
 
 export interface VibrateOptions {
 	/**

@@ -1,8 +1,9 @@
-import type { LoupedeckSerialConnection } from '../serial.js'
-import { LoupedeckDeviceBase, type LoupedeckDeviceOptions, type ModelSpec } from './base.js'
-import { LoupedeckModelId } from '../info.js'
-import type { LoupedeckDisplayDefinition } from './interface.js'
 import { freezeDefinitions, generateButtonGrid } from '../controlsGenerator.js'
+import { LoupedeckModelId } from '../info.js'
+import { LoupedeckDeviceBase } from './base.js'
+import type { LoupedeckSerialConnection } from '../serial.js'
+import type { LoupedeckDeviceOptions, ModelSpec } from './base.js'
+import type { LoupedeckDisplayDefinition } from './interface.js'
 
 const DisplayCenter: LoupedeckDisplayDefinition = {
 	width: 480 - 18 * 2,

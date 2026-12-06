@@ -1,5 +1,6 @@
-import type { LoupedeckControlDefinition, LoupedeckDevice, LoupedeckTouchEventData, RGBColor } from '@loupedeck/web'
 import { LoupedeckDisplayId } from '@loupedeck/web'
+import type { LoupedeckControlDefinition, LoupedeckDevice, LoupedeckTouchEventData, RGBColor } from '@loupedeck/web'
+
 import type { Demo } from './demo.js'
 
 function getRandomIntInclusive(min: number, max: number) {

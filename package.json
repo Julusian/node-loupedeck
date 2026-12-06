@@ -5,18 +5,15 @@
     "packages/*"
   ],
   "devDependencies": {
-    "@sofie-automation/code-standard-preset": "^3.2.0",
-    "@tsconfig/node20": "^20.1.8",
-    "@types/lodash": "^4.17.21",
-    "@types/node": "^20.19.27",
-    "eslint": "^9.39.2",
+    "@sofie-automation/code-standard-preset": "^4.1.0",
+    "@tsconfig/node20": "^20.1.11",
+    "@types/node": "^20.19.43",
+    "eslint": "^10.16.0",
     "husky": "^9.1.7",
-    "lint-staged": "^16.2.7",
-    "lodash": "^4.18.1",
-    "prettier": "^3.7.4",
-    "rimraf": "^6.1.2",
-    "snyk-nodejs-lockfile-parser": "^2.4.4",
-    "typescript": "~5.9.3"
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.1",
+    "rimraf": "^6.1.4",
+    "typescript": "~6.0.3"
   },
   "scripts": {
     "prepare": "husky",
@@ -30,8 +27,9 @@
     "lint": "run lint:raw packages",
     "lint-fix": "run lint --fix",
     "validate:dependencies": "yarn npm audit && run license-validate",
-    "license-validate": "node ./scripts/license-check.mjs"
+    "license-validate": "sofie-licensecheck --allowLicenses \"MPL-2.0\" --allowPackages \"@loupedeck/web-demo@$npm_package_version\""
   },
+  "prettier": "@sofie-automation/code-standard-preset/prettier.config.mjs",
   "lint-staged": {
     "*.{css,json,md,scss}": [
       "prettier"
@@ -40,6 +38,6 @@
       "yarn lint:raw"
     ]
   },
-  "packageManager": "yarn@4.12.0",
+  "packageManager": "yarn@4.19.0",
   "version": "2.2.2"
 }

@@ -1,7 +1,3 @@
-import type { LoupedeckSerialConnection } from '../serial.js'
-import { LoupedeckDeviceBase, type LoupedeckDeviceOptions, type ModelSpec } from './base.js'
-import { LoupedeckModelId } from '../info.js'
-import type { LoupedeckDisplayDefinition } from './interface.js'
 import {
 	freezeDefinitions,
 	generateButtonGrid,
@@ -9,6 +5,11 @@ import {
 	generateTopScreenEncoders,
 	generateTopScreenLcdStrips,
 } from '../controlsGenerator.js'
+import { LoupedeckModelId } from '../info.js'
+import { LoupedeckDeviceBase } from './base.js'
+import type { LoupedeckSerialConnection } from '../serial.js'
+import type { LoupedeckDeviceOptions, ModelSpec } from './base.js'
+import type { LoupedeckDisplayDefinition } from './interface.js'
 
 const DisplayLeft: LoupedeckDisplayDefinition = {
 	width: 60,

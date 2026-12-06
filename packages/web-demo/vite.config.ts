@@ -1,5 +1,6 @@
+import { fileURLToPath } from 'node:url'
+
 import { defineConfig } from 'vite'
-import path from 'path'
 
 // Alias the version string so it can be used in the app
 process.env.VITE_LIB_VERSION = process.env.npm_package_version
@@ -14,7 +15,7 @@ export default defineConfig({
 	plugins: [],
 	resolve: {
 		alias: {
-			'~': path.resolve(__dirname, './src'),
+			'~': fileURLToPath(new URL('./src', import.meta.url)),
 		},
 	},
 })
