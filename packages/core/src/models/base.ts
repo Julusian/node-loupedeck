@@ -16,7 +16,7 @@ import type { LoupedeckButtonControlDefinition, LoupedeckControlDefinition } fro
 import type { LoupedeckDeviceEvents, LoupedeckTouchObject } from '../events.js'
 import type { LoupedeckModelId } from '../info.js'
 import type { LoupedeckSerialConnection } from '../serial.js'
-import type { LoupedeckDevice, LoupedeckDisplayDefinition } from './interface.js'
+import type { LoupedeckDevice, LoupedeckDisplayDefinition, VibrateOptions } from './interface.js'
 
 enum CommandIds {
 	SetColour = 0x02,
@@ -39,6 +39,17 @@ interface TransactionHandler {
 	resolve: (buffer: Uint8Array) => void
 	reject: (error: Error) => void
 }
+
+interface BestEffortVibrateTransaction {
+	/** Written transaction IDs whose acknowledgements have not arrived: the pattern, plus its interrupt if any */
+	outstandingIds: Set<number>
+	/** True until vibrate() has finished, so an early acknowledgement cannot end the transaction during the interrupt delay */
+	inFlight: boolean
+}
+
+const HIGH_PRIORITY = 1
+
+type TransactionOutcome = { success: true; value: Uint8Array } | { success: false; error: unknown }
 
 export interface ModelSpec {
 	controls: LoupedeckControlDefinition[]
@@ -86,8 +97,16 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 		return this.modelSpec.displayWheel
 	}
 
+	/** Number of best-effort vibration requests dropped while a prior one awaits an acknowledgement. */
+	public get suppressedBestEffortVibrations(): number {
+		return this.#suppressedBestEffortVibrations
+	}
+
 	readonly #pendingTransactions: Record<number, TransactionHandler> = {}
 	#nextTransactionId = 0
+	#bestEffortVibrateTransaction: BestEffortVibrateTransaction | undefined
+	#suppressedBestEffortVibrations = 0
+	#isClosing = false
 
 	readonly #sendQueue: PQueue | undefined
 
@@ -110,7 +129,7 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 		})
 		this.#connection.on('disconnect', () => {
 			// TODO - not if closed?
-			this.#cleanupPendingPromises()
+			this.#cleanupPendingPromises(true)
 			this.emit('error', new Error('Connection lost'))
 		})
 		this.#connection.on('message', this.#onMessage.bind(this))
@@ -184,7 +203,9 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 		}, false)
 	}
 
-	#cleanupPendingPromises(): void {
+	#cleanupPendingPromises(clearBestEffortVibrateTransaction = false): void {
+		if (clearBestEffortVibrateTransaction) this.#bestEffortVibrateTransaction = undefined
+
 		setTimeout(() => {
 			for (const promise of Object.values<TransactionHandler>(this.#pendingTransactions)) {
 				promise.reject(new Error('Connection closed'))
@@ -193,8 +214,10 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 	}
 
 	public async close(): Promise<void> {
+		this.#isClosing = true
 		this.#cleanupPendingPromises()
 		await this.#connection.close()
+		this.#bestEffortVibrateTransaction = undefined
 	}
 
 	/**
@@ -416,6 +439,14 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 						console.warn('unhandled incoming message', buff)
 						break
 				}
+			} else if (this.#bestEffortVibrateTransaction?.outstandingIds.has(transactionID)) {
+				this.#bestEffortVibrateTransaction.outstandingIds.delete(transactionID)
+				if (
+					this.#bestEffortVibrateTransaction.outstandingIds.size === 0 &&
+					!this.#bestEffortVibrateTransaction.inFlight
+				) {
+					this.#bestEffortVibrateTransaction = undefined
+				}
 			} else {
 				const resolver = this.#pendingTransactions[transactionID]
 				if (resolver) {
@@ -579,16 +610,72 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 		return this.#sendAndWaitIfRequired(CommandIds.SetColour, payload)
 	}
 
-	public async vibrate(pattern: LoupedeckVibratePattern): Promise<void> {
+	public async vibrate(pattern: LoupedeckVibratePattern, options: VibrateOptions = {}): Promise<void> {
 		if (!pattern) throw new Error('Invalid vibrate pattern')
 		// TODO - validate pattern better?
+
+		const interrupt = options.interrupt
+		if (interrupt) {
+			if (!options.bestEffort) throw new Error('A vibrate interrupt requires bestEffort')
+			if (!interrupt.pattern) throw new Error('Invalid vibrate interrupt pattern')
+			if (!Number.isFinite(interrupt.afterMs) || interrupt.afterMs < 1 || interrupt.afterMs > 250) {
+				throw new RangeError('A vibrate interrupt delay must be from 1 to 250 milliseconds')
+			}
+		}
+
+		if (options.bestEffort) {
+			if (this.#isClosing) return
+			if (this.#bestEffortVibrateTransaction) {
+				this.#suppressedBestEffortVibrations++
+				return
+			}
+			if (!this.#connection.isReady()) throw new Error('Not connected!')
+
+			const transaction: BestEffortVibrateTransaction = { outstandingIds: new Set(), inFlight: true }
+			this.#bestEffortVibrateTransaction = transaction
+
+			try {
+				await this.#runInQueueIfEnabled(async () => this.#sendBestEffortVibration(transaction, pattern), false)
+				if (!interrupt) return
+
+				// Wait outside the queue so draws keep flowing, then jump ahead of anything queued meanwhile
+				await new Promise<void>((resolve) => setTimeout(resolve, interrupt.afterMs))
+				await this.#runInQueueIfEnabled(
+					async () => this.#sendBestEffortVibration(transaction, interrupt.pattern),
+					false,
+					HIGH_PRIORITY
+				)
+			} finally {
+				transaction.inFlight = false
+				if (this.#bestEffortVibrateTransaction === transaction && transaction.outstandingIds.size === 0) {
+					this.#bestEffortVibrateTransaction = undefined
+				}
+			}
+			return
+		}
 
 		return this.#sendAndWaitIfRequired(CommandIds.SetVibration, new Uint8Array([pattern]))
 	}
 
-	async #runInQueueIfEnabled<T>(fn: () => Promise<T>, forceSkipQueue: boolean) {
+	async #sendBestEffortVibration(transaction: BestEffortVibrateTransaction, pattern: number): Promise<void> {
+		if (this.#isClosing || this.#bestEffortVibrateTransaction !== transaction) return
+
+		const transactionId = this.#allocateTransactionId()
+		transaction.outstandingIds.add(transactionId)
+		try {
+			await this.#sendCommandWithTransactionId(CommandIds.SetVibration, new Uint8Array([pattern]), transactionId)
+		} catch (e) {
+			// Like a normal command, a failed write gives up its ID rather than wait for an acknowledgement
+			transaction.outstandingIds.delete(transactionId)
+			throw e
+		}
+	}
+
+	async #runInQueueIfEnabled<T>(fn: () => Promise<T>, forceSkipQueue: boolean, priority?: number) {
 		if (this.#sendQueue && !forceSkipQueue) {
-			return this.#sendQueue.add(fn)
+			return this.#sendQueue.add(fn, {
+				priority,
+			})
 		} else {
 			return fn()
 		}
@@ -600,9 +687,22 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 		skipQueue = false
 	): Promise<void> {
 		return this.#runInQueueIfEnabled(async () => {
-			const transactionId = await this.#sendCommand(commandId, payload)
+			if (this.options.skipWaitForAcks) {
+				await this.#sendCommand(commandId, payload)
+				return
+			}
 
-			if (!this.options.skipWaitForAcks) await this.#waitForTransaction(transactionId)
+			const transactionId = this.#allocateTransactionId()
+			const transaction = this.#createTransactionOutcome(transactionId)
+
+			try {
+				await this.#sendCommandWithTransactionId(commandId, payload, transactionId)
+			} catch (e) {
+				delete this.#pendingTransactions[transactionId]
+				throw e
+			}
+
+			await this.#resolveTransactionOutcome(transaction)
 		}, skipQueue)
 	}
 	async #sendAndWaitForResult(
@@ -611,32 +711,74 @@ export abstract class LoupedeckDeviceBase extends EventEmitter<LoupedeckDeviceEv
 		skipQueue = false
 	): Promise<Uint8Array> {
 		return this.#runInQueueIfEnabled(async () => {
-			const transactionId = await this.#sendCommand(commandId, payload)
+			const transactionId = this.#allocateTransactionId()
+			const transaction = this.#createTransactionOutcome(transactionId)
 
-			return this.#waitForTransaction(transactionId)
+			try {
+				await this.#sendCommandWithTransactionId(commandId, payload, transactionId)
+			} catch (e) {
+				delete this.#pendingTransactions[transactionId]
+				throw e
+			}
+
+			return this.#resolveTransactionOutcome(transaction)
 		}, skipQueue)
+	}
+	async #createTransactionOutcome(transactionId: number): Promise<TransactionOutcome> {
+		return this.#waitForTransaction(transactionId).then(
+			(value) => ({ success: true, value }),
+			(error) => ({ success: false, error })
+		)
+	}
+	async #resolveTransactionOutcome(transaction: Promise<TransactionOutcome>): Promise<Uint8Array> {
+		const outcome = await transaction
+		if (!outcome.success) throw outcome.error
+
+		return outcome.value
 	}
 
 	async #sendCommand(commandId: number, payload: Uint8Array | Uint8ClampedArray | undefined): Promise<number> {
 		if (!this.#connection.isReady()) throw new Error('Not connected!')
 
-		this.#nextTransactionId = (this.#nextTransactionId + 1) % 256
-		// Skip transaction ID's of zero since the device seems to ignore them
-		if (this.#nextTransactionId === 0) this.#nextTransactionId++
+		const transactionId = this.#allocateTransactionId()
+		await this.#sendCommandWithTransactionId(commandId, payload, transactionId)
+
+		return transactionId
+	}
+	#allocateTransactionId(): number {
+		for (let attempt = 0; attempt < 255; attempt++) {
+			this.#nextTransactionId = (this.#nextTransactionId + 1) % 256
+			// Skip transaction ID's of zero since the device seems to ignore them
+			if (this.#nextTransactionId === 0) this.#nextTransactionId++
+
+			if (
+				!this.#bestEffortVibrateTransaction?.outstandingIds.has(this.#nextTransactionId) &&
+				!this.#pendingTransactions[this.#nextTransactionId]
+			) {
+				return this.#nextTransactionId
+			}
+		}
+
+		throw new Error('No transaction ID available')
+	}
+	async #sendCommandWithTransactionId(
+		commandId: number,
+		payload: Uint8Array | Uint8ClampedArray | undefined,
+		transactionId: number
+	): Promise<void> {
+		if (!this.#connection.isReady()) throw new Error('Not connected!')
 
 		const packet = new Uint8Array(3 + (payload?.length ?? 0))
 		const packetView = uint8ArrayToDataView(packet)
 
 		packetView.setUint8(0, packet.length >= 0xff ? 0xff : packet.length) // TODO - what if it is longer?
 		packetView.setUint8(1, commandId)
-		packetView.setUint8(2, this.#nextTransactionId)
+		packetView.setUint8(2, transactionId)
 		if (payload && payload.length) {
 			packet.set(payload, 3)
 		}
 
 		await this.#connection.send(packet)
-
-		return this.#nextTransactionId
 	}
 	async #waitForTransaction(transactionID: number): Promise<Uint8Array> {
 		if (this.#pendingTransactions[transactionID]) throw new Error('Transaction handler already defined')
