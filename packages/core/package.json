@@ -1,6 +1,6 @@
 {
 	"name": "@loupedeck/core",
-	"version": "2.2.2",
+	"version": "2.3.0",
 	"exports": {
 		".": "./dist/index.js",
 		"./internal": "./dist/internal.js"
