@@ -14,6 +14,13 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 
 
+## [2.3.0](https://github.com/Julusian/node-loupedeck/compare/v2.2.2...v2.3.0) (2026-12-06)
+
+
+### Features
+
+* best-effort vibration, for haptic feedback on button presses ([#58](https://github.com/Julusian/node-loupedeck/issues/58)) ([f2e7977](https://github.com/Julusian/node-loupedeck/commit/f2e7977a3722c403bb638b20491dc3ed7bbaa675))
+
 ## [2.2.2](https://github.com/Julusian/node-loupedeck/compare/v2.2.1...v2.2.2) (2026-07-13)
 
 
