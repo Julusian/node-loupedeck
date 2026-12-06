@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+
+import { LoupedeckNodeSerialConnection } from '../../node/dist/serial.js'
 import { LoupedeckDisplayId, LoupedeckSerialConnection, LoupedeckVibratePattern } from '../dist/index.js'
 import { LoupedeckLiveSDevice } from '../dist/models/live-s.js'
-import { LoupedeckNodeSerialConnection } from '../../node/dist/serial.js'
 
 class FakeSerialConnection extends LoupedeckSerialConnection {
 	sent = []
